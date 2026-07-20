@@ -15,15 +15,21 @@ class CommandInvoker {
     private val redoStack = ArrayDeque<Command>()
 
     fun run(command: Command) {
-        // TODO(student)
+        command.execute()
+        undoStack.addLast(command)
+        redoStack.clear()
     }
 
     fun undo() {
-        // TODO(student)
+        val command = undoStack.removeLastOrNull() ?: return
+        command.undo()
+        redoStack.addLast(command)
     }
 
     fun redo() {
-        // TODO(student)
+        val command = redoStack.removeLastOrNull() ?: return
+        command.execute()
+        undoStack.addLast(command)
     }
 
     fun canUndo() = undoStack.isNotEmpty()

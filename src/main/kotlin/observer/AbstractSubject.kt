@@ -15,15 +15,20 @@ package observer
  */
 abstract class AbstractSubject<T> : Subject<T> {
 
+    private val observers = mutableListOf<Observer<T>>()
+
     override fun subscribe(observer: Observer<T>) {
-        // TODO(student): remember this observer
+        if (observer !in observers) {
+            observers.add(observer)
+        }
     }
 
     override fun unsubscribe(observer: Observer<T>) {
-        // TODO(student): forget this observer
+        observers.remove(observer)
     }
 
     override fun notifyObservers(value: T) {
-        // TODO(student): deliver `value` to every subscribed observer via onUpdate(value)
+        // Snapshot so an observer can unsubscribe during onUpdate without concurrent modification.
+        observers.toList().forEach { it.onUpdate(value) }
     }
 }

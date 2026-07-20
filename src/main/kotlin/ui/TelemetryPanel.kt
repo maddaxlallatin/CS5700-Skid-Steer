@@ -3,7 +3,9 @@ package ui
 import javafx.geometry.Insets
 import javafx.scene.control.Label
 import javafx.scene.layout.VBox
+import javafx.scene.paint.Color
 import model.Robot
+import observer.Observer
 
 /**
  * A live readout of the sensor values — the *consumer* side of the Observer pattern.
@@ -19,6 +21,10 @@ class TelemetryPanel : VBox(6.0) {
     private val vision = valueLabel()
     private val line = valueLabel()
     private val collision = valueLabel()
+
+    private var lineLeftOn = false
+    private var lineCenterOn = false
+    private var lineRightOn = false
 
     init {
         padding = Insets(12.0)
@@ -47,8 +53,53 @@ class TelemetryPanel : VBox(6.0) {
      * AbstractSubject.)
      */
     fun bindTo(robot: Robot) {
-        // TODO(student): subscribe observers to robot's sensors (see the doc comment above).
+        robot.sonar.subscribe(Observer { value ->
+            sonar.text = "%.1f".format(value)
+        })
+        robot.temperature.subscribe(Observer { value ->
+            temperature.text = "%.1f°".format(value)
+        })
+        robot.vision.subscribe(Observer { value ->
+            vision.text = colorLabel(value)
+        })
+        robot.lineLeft.subscribe(Observer { value ->
+            lineLeftOn = value
+            refreshLineLabel()
+        })
+        robot.lineCenter.subscribe(Observer { value ->
+            lineCenterOn = value
+            refreshLineLabel()
+        })
+        robot.lineRight.subscribe(Observer { value ->
+            lineRightOn = value
+            refreshLineLabel()
+        })
+        robot.collision.subscribe(Observer { value ->
+            collision.text = if (value) "YES" else "no"
+        })
     }
+
+    private fun refreshLineLabel() {
+        fun bit(on: Boolean) = if (on) "ON" else "off"
+        line.text = "${bit(lineLeftOn)} / ${bit(lineCenterOn)} / ${bit(lineRightOn)}"
+    }
+
+    private fun colorLabel(color: Color): String = when {
+        isNearly(color, Color.web("#e5342b")) -> "RED (ball)"
+        isNearly(color, Color.web("#4a4f57")) -> "obstacle"
+        isNearly(color, Color.web("#6b5b4f")) -> "wall"
+        isNearly(color, Color.web("#ffd23f")) -> "line"
+        else -> "#%02X%02X%02X".format(
+            (color.red * 255).toInt(),
+            (color.green * 255).toInt(),
+            (color.blue * 255).toInt(),
+        )
+    }
+
+    private fun isNearly(a: Color, b: Color, eps: Double = 0.05): Boolean =
+        kotlin.math.abs(a.red - b.red) < eps &&
+            kotlin.math.abs(a.green - b.green) < eps &&
+            kotlin.math.abs(a.blue - b.blue) < eps
 
     private fun captioned(caption: String, value: Label): VBox =
         VBox(2.0, styledLabel(caption, 11.0, color = "#8b949e"), value)

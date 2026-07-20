@@ -1,0 +1,260 @@
+@startuml HW3 Robot Simulation — Observer & Command
+
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+hide empty members
+
+title Skid-Steer Robot Simulation — Class Diagram (Observer + Command)
+
+' ===== Observer pattern =====
+interface Observer<T> {
+  + onUpdate(value: T)
+}
+
+interface Subject<T> {
+  + subscribe(observer: Observer<T>)
+  + unsubscribe(observer: Observer<T>)
+  + notifyObservers(value: T)
+}
+
+abstract class AbstractSubject<T> {
+  - observers: MutableList<Observer<T>>
+  + subscribe(observer: Observer<T>)
+  + unsubscribe(observer: Observer<T>)
+  + notifyObservers(value: T)
+}
+
+Subject <|.. AbstractSubject
+AbstractSubject ..> Observer : notifies >
+
+' ===== Sensors =====
+abstract class Sensor<T> {
+  + label: String
+  + reading: T?
+  + update(env, robotPose)
+  # measure(env, sensorPose): T
+}
+
+Sensor --|> AbstractSubject
+
+class SonarSensor
+class VisionSensor
+class TemperatureSensor
+class LineSensor
+class CollisionSensor
+
+SonarSensor --|> Sensor
+VisionSensor --|> Sensor
+TemperatureSensor --|> Sensor
+LineSensor --|> Sensor
+CollisionSensor --|> Sensor
+
+interface RobotSensors {
+  + sonar: Sensor<Double>
+  + vision: Sensor<Color>
+  + temperature: Sensor<Double>
+  + lineLeft: Sensor<Boolean>
+  + lineCenter: Sensor<Boolean>
+  + lineRight: Sensor<Boolean>
+  + collision: Sensor<Boolean>
+}
+
+' ===== Command pattern =====
+interface Command {
+  + execute()
+  + undo()
+}
+
+interface RobotActuator {
+  + leftTrackVelocity: Double
+  + rightTrackVelocity: Double
+  + setTrackVelocities(left: Double, right: Double)
+}
+
+class SetTrackVelocitiesCommand {
+  - actuator: RobotActuator
+  - left: Double
+  - right: Double
+  - previousLeft: Double
+  - previousRight: Double
+  + execute()
+  + undo()
+}
+
+Command <|.. SetTrackVelocitiesCommand
+SetTrackVelocitiesCommand --> RobotActuator : receiver >
+
+class CommandInvoker {
+  - undoStack: ArrayDeque<Command>
+  - redoStack: ArrayDeque<Command>
+  + run(command: Command)
+  + undo()
+  + redo()
+  + canUndo(): Boolean
+  + canRedo(): Boolean
+}
+
+CommandInvoker --> Command : history >
+
+' ===== Model =====
+class Robot {
+  - pose: Pose
+  - leftTrackVelocity: Double
+  - rightTrackVelocity: Double
+  + setTrackVelocities(left, right)
+  + step(dt, env)
+  + updateSensors(env)
+}
+
+Robot ..|> RobotActuator
+Robot ..|> RobotSensors
+Robot *-- SonarSensor
+Robot *-- VisionSensor
+Robot *-- TemperatureSensor
+Robot *-- LineSensor
+Robot *-- CollisionSensor
+
+' ===== Application interface (facade) =====
+interface RobotApi {
+  + sensors: RobotSensors
+  + actuator: RobotActuator
+  + perform(command: Command)
+  + perform(commands: List<Command>)
+  + undo()
+  + redo()
+}
+
+class DefaultRobotApi {
+  - invoker: CommandInvoker
+  - actuatorProvider: () -> RobotActuator
+  - sensorsProvider: () -> RobotSensors
+}
+
+RobotApi <|.. DefaultRobotApi
+DefaultRobotApi --> CommandInvoker
+DefaultRobotApi ..> RobotActuator
+DefaultRobotApi ..> RobotSensors
+
+interface RobotProgram {
+  + name: String
+  + startProgram(robot: RobotApi)
+  + stopProgram(robot: RobotApi)
+}
+
+interface ProgramRegistry {
+  + register(program: RobotProgram)
+  + programs(): List<RobotProgram>
+}
+
+class DefaultProgramRegistry
+ProgramRegistry <|.. DefaultProgramRegistry
+DefaultProgramRegistry --> RobotProgram
+
+class StudentPrograms <<object>> {
+  + registerAll(registry: ProgramRegistry)
+}
+
+StudentPrograms ..> ProgramRegistry
+StudentPrograms ..> LineFollowerProgram
+StudentPrograms ..> HeatSeekerProgram
+StudentPrograms ..> BallFinderProgram
+
+' ===== Student programs =====
+class LineFollowerProgram {
+  - leftObs / centerObs / rightObs: Observer<Boolean>?
+  - lastDir: Int
+  + name: String
+  + startProgram(robot: RobotApi)
+  + stopProgram(robot: RobotApi)
+  - setDrive(robot, left, right)
+}
+
+class HeatSeekerProgram {
+  - tempObs: Observer<Double>?
+  - collisionObs: Observer<Boolean>?
+  - lastTemp: Double?
+  + name: String
+  + startProgram(robot: RobotApi)
+  + stopProgram(robot: RobotApi)
+}
+
+class BallFinderProgram {
+  - visionObs: Observer<Color>?
+  - sonarObs: Observer<Double>?
+  - collisionObs: Observer<Boolean>?
+  + name: String
+  + startProgram(robot: RobotApi)
+  + stopProgram(robot: RobotApi)
+}
+
+RobotProgram <|.. LineFollowerProgram
+RobotProgram <|.. HeatSeekerProgram
+RobotProgram <|.. BallFinderProgram
+
+LineFollowerProgram ..> RobotApi : client >
+HeatSeekerProgram ..> RobotApi : client >
+BallFinderProgram ..> RobotApi : client >
+LineFollowerProgram ..> Observer : implements >
+HeatSeekerProgram ..> Observer : implements >
+BallFinderProgram ..> Observer : implements >
+LineFollowerProgram ..> SetTrackVelocitiesCommand : creates >
+HeatSeekerProgram ..> SetTrackVelocitiesCommand : creates >
+BallFinderProgram ..> SetTrackVelocitiesCommand : creates >
+
+' ===== UI / App clients =====
+class TelemetryPanel {
+  - sonar / temperature / vision / line / collision: Label
+  + bindTo(robot: Robot)
+}
+
+class ControlPanel {
+  - api: RobotApi
+  - speed / turn: Double
+  - drive(left, right)
+}
+
+class RobotSimulationApp {
+  - simulation: Simulation
+  - invoker: CommandInvoker
+  - api: RobotApi
+  - drive(left, right)
+}
+
+TelemetryPanel ..> Observer : creates label observers >
+TelemetryPanel ..> Robot : bindTo sensors >
+ControlPanel --> RobotApi
+ControlPanel ..> SetTrackVelocitiesCommand : creates >
+RobotSimulationApp --> RobotApi
+RobotSimulationApp --> CommandInvoker
+RobotSimulationApp ..> SetTrackVelocitiesCommand : creates >
+RobotSimulationApp ..> StudentPrograms
+
+class ProgramRunner {
+  - api: RobotApi
+  - active: RobotProgram?
+  + run(program: RobotProgram)
+  + stop()
+}
+
+ProgramRunner --> RobotApi
+ProgramRunner --> RobotProgram
+
+note right of AbstractSubject
+  Observer pattern core:
+  sensors extend AbstractSubject;
+  TelemetryPanel and RobotPrograms subscribe.
+end note
+
+note right of SetTrackVelocitiesCommand
+  Command pattern:
+  execute sets track velocities;
+  undo restores previous velocities.
+end note
+
+note bottom of CommandInvoker
+  run → execute + push undo + clear redo
+  undo → pop undo, undo(), push redo
+  redo → pop redo, execute(), push undo
+end note
+
+@enduml
